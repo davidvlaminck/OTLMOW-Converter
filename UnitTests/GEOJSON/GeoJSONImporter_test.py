@@ -1,3 +1,4 @@
+import json
 from datetime import time, datetime, date
 from pathlib import Path
 
@@ -6,6 +7,34 @@ import pytest
 from otlmow_converter.FileFormats.GeoJSONImporter import GeoJSONImporter
 
 model_directory_path = Path(__file__).parent.parent / 'TestModel'
+
+
+@pytest.mark.asyncio(loop_scope='function')
+@pytest.mark.parametrize('use_async', [False, True], ids=['sync', 'async'])
+@pytest.mark.parametrize('geometry, expected_wkt', [
+    ({'type': 'Point', 'coordinates': [200000.0, 200000.0, 0.0]}, 'POINT Z (200000.0 200000.0 0.0)'),
+    (None, None),
+])
+async def test_load_single_feature(tmp_path, use_async, geometry, expected_wkt):
+    feature = {
+        'type': 'Feature',
+        'properties': {
+            'typeURI': 'https://wegenenverkeer.data.vlaanderen.be/ns/onderdeel#AllCasesTestClass',
+            'assetId.identificator': '0000-0000',
+        },
+        'geometry': geometry,
+    }
+    filepath = tmp_path / 'single.geojson'
+    filepath.write_text(json.dumps(feature), encoding='utf-8')
+
+    if use_async:
+        objects = await GeoJSONImporter.to_objects_async(filepath, model_directory=model_directory_path)
+    else:
+        objects = GeoJSONImporter.to_objects(filepath, model_directory=model_directory_path)
+
+    assert len(objects) == 1
+    assert objects[0].assetId.identificator == '0000-0000'
+    assert objects[0].geometry == expected_wkt
 
 
 @pytest.mark.asyncio(loop_scope="function")
