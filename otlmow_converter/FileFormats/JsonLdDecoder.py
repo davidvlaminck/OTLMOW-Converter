@@ -40,19 +40,20 @@ class JsonLdDecoder:
             if ':' in k:
                 k = JsonLdContext.replace_context(k, context_dict=context_dict)
 
-            if isinstance(v, dict):
-                v = cls.transform_dict_to_rdf_dict(v, context_dict=context_dict)
-            elif isinstance(v, str) and v and ':' in v:
-                v = JsonLdContext.replace_context(v, context_dict=context_dict)
-            elif isinstance(v, list):
-                value_list = []
-                for list_item in v:
-                    if isinstance(list_item, dict):
-                        value_list.append(cls.transform_dict_to_rdf_dict(list_item, context_dict=context_dict))
-                    elif isinstance(list_item, str) and list_item and ':' in list_item:
-                        value_list.append(JsonLdContext.replace_context(list_item, context_dict=context_dict))
-                    else:
-                        value_list.append(list_item)
-                v = value_list
-            new_dict[k] = v
+            if isinstance(v, list):
+                new_dict[k] = [cls._decode_value(item, context_dict) for item in v]
+            else:
+                new_dict[k] = cls._decode_value(v, context_dict)
         return new_dict
+
+    @classmethod
+    def _decode_value(cls, value, context_dict: dict):
+        if isinstance(value, dict):
+            if value.keys() == {'@value'}:
+                return value['@value']
+            if value.keys() == {'@id'}:
+                return JsonLdContext.replace_context(value['@id'], context_dict=context_dict)
+            return cls.transform_dict_to_rdf_dict(value, context_dict=context_dict)
+        if isinstance(value, str) and ':' in value:
+            return JsonLdContext.replace_context(value, context_dict=context_dict)
+        return value

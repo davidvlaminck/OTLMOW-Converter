@@ -1,9 +1,44 @@
+import json
 from datetime import date, datetime, time
 from pathlib import Path
 
+import pytest
+from otlmow_converter.FileFormats.JsonLdDecoder import JsonLdDecoder
 from otlmow_converter.FileFormats.JsonLdImporter import JsonLdImporter
 
 model_directory_path = Path(__file__).parent.parent / 'TestModel'
+
+
+@pytest.mark.parametrize(('field', 'value', 'expected'), [
+    ('testStringField', {'@value': 'asset:literal'}, 'asset:literal'),
+    ('testKeuzelijst', {'@id': 'choice:waarde-3'}, 'waarde-3'),
+    ('testIntegerFieldMetKard', [{'@value': 0}, 2], [0, 2]),
+    ('testKeuzelijstMetKard', [{'@id': 'choice:waarde-3'}, 'waarde-4'], ['waarde-3', 'waarde-4']),
+])
+def test_import_value_objects_and_node_references(tmp_path, field, value, expected):
+    source = Path(__file__).parent / 'Testfiles' / 'unnested_attributes.jsonld'
+    data = json.loads(source.read_text(encoding='utf-8'))
+    data['@context']['choice'] = 'https://wegenenverkeer.data.vlaanderen.be/id/concept/KlTestKeuzelijst/'
+    data['@graph'][0][f'onderdeel:AllCasesTestClass.{field}'] = value
+    filepath = tmp_path / 'wrapped.jsonld'
+    filepath.write_text(json.dumps(data), encoding='utf-8')
+
+    objects = JsonLdImporter.to_objects(filepath=filepath, model_directory=model_directory_path)
+
+    assert len(objects) == 1
+    assert getattr(objects[0], field) == expected
+
+
+def test_preserve_jsonld_objects_with_additional_properties():
+    data = {
+        'label': {'@value': 'brug', '@language': 'nl'},
+        'related': {'@id': 'asset:42', 'name': {'@value': 'brug'}},
+    }
+
+    result = JsonLdDecoder.transform_dict_to_rdf_dict(data, {'asset': 'https://example.org/assets/'})
+
+    assert result['label'] == {'@value': 'brug', '@language': 'nl'}
+    assert result['related'] == {'@id': 'https://example.org/assets/42', 'name': 'brug'}
 
 
 def test_import_file_unnested_attributes(recwarn):
