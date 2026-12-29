@@ -24,7 +24,7 @@ WARN_FOR_NON_OTL_CONFORM_ATTRIBUTES = geojson_settings['warn_for_non_otl_conform
 class GeoJSONImporter(AbstractImporter):
     @classmethod
     def to_objects(cls, filepath: Path, **kwargs) -> Iterable[OTLObject]:
-        """Imports a geojson file created with DAVIE and decodes it to OTL objects
+        """Decodes a GeoJSON Feature or FeatureCollection into OTL objects.
 
         :param filepath: location of the file, defaults to ''
         :type: Path
@@ -64,7 +64,7 @@ class GeoJSONImporter(AbstractImporter):
 
     @classmethod
     async def to_objects_async(cls, filepath: Path, **kwargs) -> Iterable[OTLObject]:
-        """Imports a geojson file created with DAVIE and decodes it to OTL objects
+        """Decodes a GeoJSON Feature or FeatureCollection into OTL objects.
 
         :param filepath: location of the file, defaults to ''
         :type: Path
@@ -103,6 +103,12 @@ class GeoJSONImporter(AbstractImporter):
                                   allow_non_otl_conform_attributes=allow_non_otl_conform_attributes,
                                   warn_for_non_otl_conform_attributes=warn_for_non_otl_conform_attributes)
 
+    @staticmethod
+    def _get_features(data: dict) -> Iterable[dict]:
+        if data.get('type') == 'Feature':
+            return [data]
+        return data['features']
+
     @classmethod
     def decode_objects(cls, data, ignore_failed_objects: bool = False, model_directory: Path = None,
                              cast_list: bool = False, cast_datetime: bool = False,
@@ -114,7 +120,7 @@ class GeoJSONImporter(AbstractImporter):
                              cardinality_separator: str = CARDINALITY_SEPARATOR) -> List[OTLObject]:
         list_of_objects = []
 
-        for data_object in data['features']:
+        for data_object in cls._get_features(data):
             props = data_object['properties']
             if 'typeURI' not in props:
                 if ignore_failed_objects:
@@ -128,10 +134,9 @@ class GeoJSONImporter(AbstractImporter):
                 allow_non_otl_conform_attributes=allow_non_otl_conform_attributes,
                 warn_for_non_otl_conform_attributes=warn_for_non_otl_conform_attributes)
 
-            if 'geometry' in data_object:
-                geom = data_object['geometry']
-                if geom is not None:
-                    asset.geometry = cls.construct_wkt_string_from_geojson(geom)
+            geom = data_object.get('geometry')
+            if geom is not None:
+                asset.geometry = cls.construct_wkt_string_from_geojson(geom)
 
             list_of_objects.append(asset)
         return list_of_objects
@@ -147,7 +152,7 @@ class GeoJSONImporter(AbstractImporter):
                        cardinality_separator: str = CARDINALITY_SEPARATOR) -> List[OTLObject]:
         list_of_objects = []
 
-        for data_object in data['features']:
+        for data_object in cls._get_features(data):
             props = data_object['properties']
             if 'typeURI' not in props:
                 if ignore_failed_objects:
@@ -163,8 +168,8 @@ class GeoJSONImporter(AbstractImporter):
                 allow_non_otl_conform_attributes=allow_non_otl_conform_attributes,
                 warn_for_non_otl_conform_attributes=warn_for_non_otl_conform_attributes)
 
-            if 'geometry' in data_object:
-                geom = data_object['geometry']
+            geom = data_object.get('geometry')
+            if geom is not None:
                 asset.geometry = cls.construct_wkt_string_from_geojson(geom)
 
             list_of_objects.append(asset)
